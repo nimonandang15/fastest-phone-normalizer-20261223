@@ -38,12 +38,17 @@ function run() {
   if (n > 0 && buf[n - 1] !== 10) { buf = Buffer.concat([buf, Buffer.from([10])]); n++; }
   let out = Buffer.allocUnsafe(n + (n >> 2) + 64);
   let op = 0;
-  const dig = new Uint8Array(80);
+  const dig = new Uint8Array(18); // only the first 18 digits can ever be read back
   // Per-line state: digit count, plus seen, bad flag, extension state, ext digits.
   let nd = 0, plus = 0, bad = 0, ext = 0, extDig = 0;
 
   for (let i = 0; i < n; i++) {
     const c = buf[i];
+    if (ext === 0 && c >= 48 && c <= 57) { // fast path: digit of the number part
+      if (nd < 18) dig[nd] = c - 48; // past 18 digits the line is INVALID anyway
+      nd++;
+      continue;
+    }
     if (c === 10) { // end of line: judge the line just read
       if (op + 24 > out.length) {
         const bigger = Buffer.allocUnsafe(out.length * 2 + 64);
@@ -136,10 +141,7 @@ function run() {
       if (ext === 9) bad = 1;
       continue;
     }
-    if (c >= 48 && c <= 57) {
-      if (nd < 80) dig[nd] = c - 48;
-      nd++;
-    } else if (c === 43) { // one +, and no digit before it
+    if (c === 43) { // one +, and no digit before it; digits took the fast path
       if (plus || nd > 0) bad = 1;
       plus = 1;
     } else if (c === 32 || c === 9 || c === 45 || c === 46 || c === 47 || c === 40 || c === 41) {
